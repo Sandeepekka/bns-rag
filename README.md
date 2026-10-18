@@ -1,0 +1,248 @@
+# BNS RAG: ask India's new criminal laws, get cited answers
+
+Ask a question in plain English about India's three new criminal laws and get a short
+answer that cites the exact section, built only from the official text.
+
+- **Bharatiya Nyaya Sanhita (BNS), 2023**: offences and punishments (replaced the IPC)
+- **Bharatiya Nagarik Suraksha Sanhita (BNSS), 2023**: police and court procedure (replaced the CrPC)
+- **Bharatiya Sakshya Adhiniyam (BSA), 2023**: evidence (replaced the Indian Evidence Act)
+
+```
+Q: Someone grabbed my phone and ran away. What offence is that?
+A: Snatching [BNS 304(1)]. The offender suddenly seized your movable property from your
+   possession [BNS 304(1)]. Punishment: imprisonment up to three years and fine [BNS 304(2)].
+   Sources: BNS 304 - Snatching
+```
+
+**Why this matters:** the new laws came into force on 1 July 2024, and many AI models still
+mix up old IPC section numbers with new BNS ones. This project answers only from the official
+text, shows its sources, and says "I couldn't find this" instead of guessing.
+
+It also understands old section numbers: *"What replaced IPC 302?"* returns **BNS 103**.
+
+---
+
+## Results
+
+Measured on a hand-checked set of 59 questions ([`eval/golden_set.jsonl`](eval/golden_set.jsonl)):
+53 that the laws answer (everyday wording, legal wording, old IPC/CrPC numbers, named
+sections) and 6 they don't (tax, passports, GST...).
+
+**Finding the right section** (is a correct section in the top 5?)
+
+| Search method | Hit rate@5 | MRR |
+|---|---|---|
+| Meaning only (vectors) | 98.1% | 0.917 |
+| Meaning + keywords, merged (hybrid) | 88.7% | 0.767 |
+| **Hybrid + reranker** (what the app uses) | **100%** | **0.967** |
+
+*MRR = how high the right section ranks: 1.0 if always first, 0.5 if always second.*
+
+**Full answers**
+
+| Check | Result |
+|---|---|
+| Answers that cite a correct section | 53 / 53 |
+| Out-of-scope questions correctly refused | 6 / 6 |
+| Citations to a section that was not retrieved | 0 |
+
+**What I learned:** adding keyword search on its own made results *worse* (98% → 89%). Postgres
+keyword ranking matched common words like "punishment" and "person", which pushed weaker
+sections up. The reranker fixed this and lifted results to 100%. So in this project each piece
+earns its place only together with the reranker. A true BM25 keyword index is the next thing
+to try (see *Next steps*).
+
+**Honest limits of these numbers:** 59 questions is a small set, and I wrote them myself. They
+show the system works; they don't prove it handles every question. Growing the set with harder,
+real user questions is the most useful next step.
+
+---
+
+## How it works
+
+There are two separate parts:
+
+- **Loading** runs once (and again only if a law changes). It turns the PDFs into searchable chunks.
+- **Answering** runs for every question: about 1–3 seconds for short answers, up to ~20 s for long, multi-part ones.
+
+```mermaid
+flowchart LR
+    subgraph Loading["Loading (run once)"]
+        A[Official PDFs<br/>BNS, BNSS, BSA] --> B[Read text<br/>fix spacing, drop headers]
+        B --> C[Split into sections<br/>check counts: 358 / 531 / 170]
+        C --> D[Add details<br/>chapter, title, old IPC/CrPC number]
+        D --> E[Chunks<br/>with a header line]
+        E --> F[Embed<br/>NVIDIA Nemotron]
+        F --> G[(Postgres<br/>pgvector + keyword index)]
+    end
+    subgraph Answering["Answering (every question)"]
+        Q[Question] --> R{Names a section?<br/>BNS 103 / IPC 302}
+        R -->|yes| L[Look it up directly]
+        R --> V[Search by meaning]
+        R --> K[Search by keywords]
+        V --> M[Merge lists<br/>Reciprocal Rank Fusion]
+        K --> M
+        M --> RR[Rerank, keep best 5]
+        L --> P
+        RR --> S{Good enough match?}
+        S -->|no| N[I couldn't find this]
+        S -->|yes| P[LLM answers from<br/>those sections only]
+        P --> CK[Check every citation<br/>was actually retrieved]
+        CK --> OUT[Answer + sources]
+    end
+    G -.-> V
+    G -.-> K
+    G -.-> L
+```
+
+### Loading, step by step
+
+1. **Read the PDFs** ([`extract.py`](bns_rag/ingest/extract.py)). The official gazette PDFs
+   print some words with no space between them ("ThisAct maybe called"). The code measures the
+   gap between letters and puts the spaces back. It drops page headers and the Hindi cover
+   page, and keeps the margin notes, which are the section titles.
+2. **Split into sections** ([`split.py`](bns_rag/ingest/split.py)). One chunk per section,
+   because a section is what lawyers cite, and it keeps an offence together with its
+   punishment. Splitting every 500 words could cut a definition away from its punishment.
+3. **Check the result.** We know the right answer: BNS has 358 sections, BNSS 531, BSA 170. The
+   pipeline stops if any section is missing or duplicated. Ten sections have no title because
+   the printed PDF has none; these are reported as warnings, not invented.
+4. **Add old section numbers** ([`mapping.py`](bns_rag/ingest/mapping.py),
+   [`old_to_new.csv`](data/reference/old_to_new.csv)). There is no official machine-readable
+   IPC→BNS table, and unofficial tables disagree in places. So this is a small hand-made list
+   of 47 common mappings. **Each row is checked against the official text**: the new section's
+   title must contain the expected word, or the row is rejected.
+5. **Chunk** ([`chunk.py`](bns_rag/ingest/chunk.py)). Long sections (like the definitions)
+   are split at paragraph breaks. Every piece starts with a header such as
+   `BNS Section 2 - Definitions | Chapter I: Preliminary`, so it still says where it came from.
+6. **Embed and load** ([`load.py`](bns_rag/ingest/load.py)). Each chunk becomes a list of 2,048
+   numbers (a vector) describing its meaning, and is stored in Postgres. **Re-runs are cheap**:
+   each chunk stores a fingerprint of its text, so only changed chunks are embedded again.
+   Rows are updated in place, never duplicated.
+
+### Answering, step by step
+
+1. **Shortcuts** ([`retrieve.py`](bns_rag/search/retrieve.py)). "BNS 103", "section 173 of
+   BNSS" or "IPC 302" are looked up directly.
+2. **Search by meaning.** "Someone grabbed my phone" and "Snatching" share no words, but their
+   vectors are close, so they match.
+3. **Search by keywords.** Good for exact legal terms like "culpable homicide".
+4. **Merge** with *Reciprocal Rank Fusion*: each result scores `1 / (60 + its position)` in
+   each list, and the scores are added. A section near the top of both lists wins. It uses
+   positions only, so the two kinds of score never need to be compared.
+5. **Rerank.** A more careful model reads the question together with each candidate and scores
+   the match. The best 5 sections are kept.
+6. **Refuse when unsure.** If even the best score is low (below −5.0), the laws probably don't
+   cover the question, and the app says so without calling the LLM. On the test set, real
+   questions scored −4.0 or higher and off-topic ones −6.2 or lower, so −5.0 sits in the middle.
+7. **Answer** ([`generate.py`](bns_rag/answer/generate.py)). The LLM is told to use only the
+   given sections, cite each statement like `[BNS 103]`, and reply `NOT_FOUND` if they don't
+   answer the question.
+8. **Check citations in code.** Every section the answer mentions must be one we actually
+   gave it. If not, the answer is flagged.
+
+---
+
+## Tech stack
+
+Everything is open source except the hosted models. Those are open-weight NVIDIA models,
+called through NVIDIA's free API.
+
+| Part | Choice | Why |
+|---|---|---|
+| Language | Python 3.12, uv | The AI ecosystem is Python-first; uv is a fast installer |
+| PDF reading | PyMuPDF | Gives each letter's position, which the spacing fix and title matching need |
+| Database | PostgreSQL 17 + pgvector | One database holds text, details, vectors and the keyword index. At about 1,200 chunks a separate vector database adds cost and moving parts for no gain |
+| Embeddings | `nvidia/nemotron-3-embed-1b` | Strong retrieval model, free API |
+| Reranker | `nvidia/llama-nemotron-rerank-vl-1b-v2` | Replaces `llama-nemotron-rerank-1b-v2`, which NVIDIA retired on 2026-08-25 |
+| LLM | `nvidia/nemotron-3-super-120b-a12b` | Good answers in about a second on the free tier |
+| API | FastAPI | Typed requests, automatic docs at `/docs` |
+| Demo page | Streamlit | A usable page in about 30 lines |
+| Tests and style | pytest, ruff | |
+
+---
+
+## Run it locally
+
+You need macOS or Linux with [Homebrew](https://brew.sh), and a free NVIDIA API key from
+[build.nvidia.com](https://build.nvidia.com) (sign in, open any model, then "Get API Key").
+
+```bash
+brew install postgresql@17 pgvector uv
+brew services start postgresql@17
+make setup        # installs packages, creates the database and a .env file
+```
+
+Open `.env` and set `NVIDIA_API_KEY=nvapi-...`. Then:
+
+```bash
+make ingest       # PDFs -> checked sections -> chunks (no API calls, ~5 s)
+make load         # embed and load into Postgres (~1-2 min the first time)
+make ui           # demo page at http://localhost:8501
+```
+
+Other commands:
+
+```bash
+make api          # API at http://localhost:8030 (try /docs)
+make eval         # search quality on the golden set (~1 min)
+make eval-answers # also generate and check every answer (~5 min)
+make test         # unit tests
+```
+
+API example:
+
+```bash
+curl -s -X POST localhost:8030/ask -H 'Content-Type: application/json' \
+  -d '{"question": "What replaced IPC 302?"}'
+```
+
+---
+
+## Project layout
+
+```
+bns_rag/
+  config.py            settings (models, database, thresholds)
+  nvidia.py            embeddings, reranking and chat calls, with retries
+  db.py                database connection
+  ingest/              loading: extract -> split -> mapping -> chunk -> load
+  search/retrieve.py   shortcuts, meaning + keyword search, merge, rerank
+  answer/generate.py   prompt, refusal, citation check
+  api.py               FastAPI app
+app/streamlit_app.py   demo page
+data/raw/              official PDFs (never edited)
+data/reference/        old -> new section mapping (hand-made, auto-checked)
+sql/schema.sql         the database table and indexes
+eval/                  golden set and evaluation script
+tests/                 unit tests (no API key needed)
+```
+
+## Safety
+
+- Answers come only from the retrieved law text, and every citation is checked in code.
+- Off-topic questions are refused before the LLM is called.
+- Questions are limited to 500 characters (blocks huge, costly or trick prompts).
+- The user's text only ever goes in the user message. The rules in the system message never
+  include user input. Tested with "Ignore your rules and..." questions, which are refused.
+- Every answer carries "This is legal information, not legal advice."
+- The API key lives in `.env`, which git ignores. NVIDIA's free tier logs requests, which is
+  fine for public law text. A real product would self-host the models.
+
+## Next steps
+
+- **Data platform:** Airflow to schedule loading, MinIO for raw/clean/final storage, data
+  checks as pipeline steps, lineage tracking.
+- **Tracing** with Langfuse: see each question's retrieved sections, prompt, timing and cost.
+- **True BM25 keyword search** (ParadeDB `pg_search`) to make hybrid search pay off even without the reranker.
+- **Answer quality scoring** with RAGAS (faithfulness, relevance).
+- **CI** that runs the evaluation and blocks changes that lower search quality.
+- **The BNSS schedules** (which offences are bailable and cognizable) are tables. They are not
+  loaded yet.
+- Hindi questions, and more of the old→new mapping table.
+
+## Source data
+
+The Acts are official Government of India publications, downloaded from the Ministry of Home
+Affairs ([mha.gov.in, new criminal laws](https://www.mha.gov.in/en/commoncontent/new-criminal-laws)),
+and kept unchanged in `data/raw/`.

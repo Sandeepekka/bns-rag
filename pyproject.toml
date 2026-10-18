@@ -1,0 +1,26 @@
+[project]
+name = "bns-rag"
+version = "0.1.0"
+description = "Ask questions about India's new criminal laws (BNS, BNSS, BSA) and get answers that cite the exact section."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pymupdf>=1.24",
+    "psycopg[binary]>=3.2",
+    "pgvector>=0.3",
+    "openai>=1.40",
+    "requests>=2.32",
+    "python-dotenv>=1.0",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "streamlit>=1.38",
+    "tenacity>=9.0",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

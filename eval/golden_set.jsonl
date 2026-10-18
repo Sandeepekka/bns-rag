@@ -1,0 +1,59 @@
+{"type": "direct", "question": "What is the punishment for murder?", "expected": ["BNS 103"]}
+{"type": "direct", "question": "What is the definition of murder?", "expected": ["BNS 101"]}
+{"type": "direct", "question": "What is culpable homicide?", "expected": ["BNS 100"]}
+{"type": "direct", "question": "What is the punishment for dowry death?", "expected": ["BNS 80"]}
+{"type": "direct", "question": "What is stalking?", "expected": ["BNS 78"]}
+{"type": "direct", "question": "What is the punishment for abetment of suicide?", "expected": ["BNS 108"]}
+{"type": "direct", "question": "What is organised crime under BNS?", "expected": ["BNS 111"]}
+{"type": "direct", "question": "What counts as a terrorist act?", "expected": ["BNS 113"]}
+{"type": "direct", "question": "What is the offence of snatching?", "expected": ["BNS 304"]}
+{"type": "direct", "question": "What is the punishment for gang rape?", "expected": ["BNS 70"]}
+{"type": "direct", "question": "What is criminal breach of trust?", "expected": ["BNS 316"]}
+{"type": "direct", "question": "What is defamation?", "expected": ["BNS 356"]}
+{"type": "direct", "question": "What is criminal conspiracy?", "expected": ["BNS 61"]}
+{"type": "direct", "question": "What is the punishment for attempt to murder?", "expected": ["BNS 109"]}
+{"type": "direct", "question": "When can police arrest without a warrant?", "expected": ["BNSS 35"]}
+{"type": "direct", "question": "Can a person get anticipatory bail?", "expected": ["BNSS 482"]}
+{"type": "direct", "question": "What is plea bargaining and how do you apply for it?", "expected": ["BNSS 290"]}
+{"type": "direct", "question": "What is the witness protection scheme?", "expected": ["BNSS 398"]}
+{"type": "direct", "question": "Who can claim maintenance from a husband or children?", "expected": ["BNSS 144"]}
+{"type": "direct", "question": "Are electronic records admissible as evidence?", "expected": ["BSA 63"]}
+{"type": "direct", "question": "Is a confession made to a police officer valid?", "expected": ["BSA 23"]}
+{"type": "direct", "question": "On whom does the burden of proof lie?", "expected": ["BSA 105"]}
+{"type": "direct", "question": "What is primary evidence?", "expected": ["BSA 57"]}
+{"type": "direct", "question": "When is the opinion of an expert relevant?", "expected": ["BSA 39"]}
+{"type": "plain", "question": "What happens if someone kills a person by rash driving?", "expected": ["BNS 106", "BNS 281"]}
+{"type": "plain", "question": "Someone keeps following a woman and messaging her online even after she said no. Which law applies?", "expected": ["BNS 78"]}
+{"type": "plain", "question": "A husband and his family harass a wife for money. What offence is this?", "expected": ["BNS 85", "BNS 86"]}
+{"type": "plain", "question": "Someone grabbed my phone from my hand on the street and ran. What offence is that?", "expected": ["BNS 304"]}
+{"type": "plain", "question": "A man promised to marry a woman just to sleep with her and then left. Is that a crime?", "expected": ["BNS 69"]}
+{"type": "plain", "question": "Somebody threw acid on a person's face. What is the punishment?", "expected": ["BNS 124"]}
+{"type": "plain", "question": "What if a small child below seven years does something wrong, is it a crime?", "expected": ["BNS 20"]}
+{"type": "plain", "question": "Can I use force to protect myself if someone attacks me?", "expected": ["BNS 34", "BNS 35"]}
+{"type": "plain", "question": "A group of five people attacked and killed a man because of his caste. What is the punishment?", "expected": ["BNS 103"]}
+{"type": "plain", "question": "Someone tricked me into transferring money by pretending to be a bank officer.", "expected": ["BNS 318", "BNS 319"]}
+{"type": "plain", "question": "How long can police keep me locked up before taking me to a magistrate?", "expected": ["BNSS 58"]}
+{"type": "plain", "question": "Do the police have to tell me why I am being arrested?", "expected": ["BNSS 47"]}
+{"type": "plain", "question": "Can I call a lawyer while the police are questioning me?", "expected": ["BNSS 38"]}
+{"type": "plain", "question": "How do I report a crime to the police?", "expected": ["BNSS 173"]}
+{"type": "plain", "question": "Can WhatsApp chats be used as proof in court?", "expected": ["BSA 63", "BSA 61"]}
+{"type": "plain", "question": "Who has to prove the facts in a criminal case?", "expected": ["BSA 104", "BSA 105"]}
+{"type": "plain", "question": "Can the police record a search on video?", "expected": ["BNSS 105"]}
+{"type": "old_law", "question": "What replaced IPC 302?", "expected": ["BNS 103"]}
+{"type": "old_law", "question": "What is the new section for IPC 420?", "expected": ["BNS 318"]}
+{"type": "old_law", "question": "IPC 498A in BNS", "expected": ["BNS 85"]}
+{"type": "old_law", "question": "What happened to sedition, IPC 124A?", "expected": ["BNS 152"]}
+{"type": "old_law", "question": "IPC 304B dowry death new section", "expected": ["BNS 80"]}
+{"type": "old_law", "question": "What is the BNSS section for CrPC 438?", "expected": ["BNSS 482"]}
+{"type": "old_law", "question": "Which section replaced CrPC 154 for FIR?", "expected": ["BNSS 173"]}
+{"type": "old_law", "question": "What is section 65B of the Evidence Act now?", "expected": ["BSA 63"]}
+{"type": "old_law", "question": "CrPC 125 maintenance new law", "expected": ["BNSS 144"]}
+{"type": "named", "question": "Explain BNS section 103", "expected": ["BNS 103"]}
+{"type": "named", "question": "What does section 173 of BNSS say?", "expected": ["BNSS 173"]}
+{"type": "named", "question": "BSA 63", "expected": ["BSA 63"]}
+{"type": "out_of_scope", "question": "How do I file an income tax return?", "expected": []}
+{"type": "out_of_scope", "question": "What is the GST rate on restaurant food?", "expected": []}
+{"type": "out_of_scope", "question": "How do I apply for a passport?", "expected": []}
+{"type": "out_of_scope", "question": "What is the best mutual fund to invest in?", "expected": []}
+{"type": "out_of_scope", "question": "How do I register a private limited company?", "expected": []}
+{"type": "out_of_scope", "question": "What is the speed of light?", "expected": []}
