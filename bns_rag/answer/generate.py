@@ -5,6 +5,7 @@ from dataclasses import dataclass, field, replace
 
 from bns_rag import config, nvidia
 from bns_rag.search.retrieve import Hit, search
+from bns_rag.tracing import traced
 
 NOT_FOUND = ("I couldn't find this in the BNS, BNSS or BSA. These laws may not cover "
              "your question. Please try rephrasing, or ask a lawyer.")
@@ -65,6 +66,7 @@ def _strip_thinking(text: str) -> str:
     return re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
 
 
+@traced("answer")  # one trace per question: search, rerank and chat appear inside it
 def answer(question: str, mode: str = "hybrid+rerank") -> Answer:
     hits = merge_sections(search(question, mode=mode))
 

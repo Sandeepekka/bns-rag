@@ -16,6 +16,7 @@ from functools import lru_cache
 
 from bns_rag import config, nvidia
 from bns_rag.db import connect
+from bns_rag.tracing import traced
 
 NEW_LAWS = r"(BNS|BNSS|BSA)"
 OLD_LAWS = {"IPC": "IPC", "CRPC": "CrPC", "CR.P.C": "CrPC", "IEA": "IEA",
@@ -154,6 +155,7 @@ def rrf(ranked_lists: list[list[Hit]], k: int = 60) -> list[Hit]:
     return [by_id[i] for i in sorted(scores, key=scores.get, reverse=True)]
 
 
+@traced("search", as_type="retriever")
 def search(question: str, top_k: int = config.TOP_K, mode: str = "hybrid+rerank",
            law: str | None = None) -> list[Hit]:
     """mode: "vector", "hybrid" or "hybrid+rerank" (the evaluation compares all three)."""

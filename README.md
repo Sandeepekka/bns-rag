@@ -159,6 +159,8 @@ called through NVIDIA's free API.
 | API | FastAPI | Typed requests, automatic docs at `/docs` |
 | Demo page | Streamlit | A usable page in about 30 lines |
 | Tests and style | pytest, ruff | |
+| CI | GitHub Actions | Runs tests and the evaluation gate on every change |
+| Tracing | Langfuse (self-hosted, Docker via Colima) | Open source; shows each step of each question. Optional |
 
 ---
 
@@ -222,12 +224,67 @@ number in `eval/baseline.json` in the same commit, so the new level is protected
 
 ---
 
+## Tracing: see what happened for each question (Langfuse)
+
+When an answer looks wrong, the first question is *which step went wrong*: did search miss the
+section, did the reranker push it down, or did the LLM ignore it? Tracing records every step of
+every question so you can look instead of guessing.
+
+[Langfuse](https://langfuse.com) is an open-source tracing tool for LLM apps. Each question
+becomes one **trace**, with its steps nested inside:
+
+```
+answer                       the whole question (here 5.1 s)
+├── search                   which sections were found, and how
+│   ├── embed                the question -> vector (model, tokens, 0.8 s)
+│   └── rerank               the candidates and their scores (1.0 s)
+└── chat                     prompt, answer, model, 692 + 56 tokens (3.0 s)
+```
+
+**Tracing is optional.** It switches on only when the two Langfuse keys are in `.env`. Without
+them, [`tracing.py`](bns_rag/tracing.py) does nothing and Langfuse is never even imported, so
+tests, CI and the demo run exactly as before. The code change is small: one line above each
+traced function (`@traced("rerank")`) in [`nvidia.py`](bns_rag/nvidia.py),
+[`retrieve.py`](bns_rag/search/retrieve.py) and [`generate.py`](bns_rag/answer/generate.py).
+Embedding *outputs* are not saved (2,048 numbers per text are useless to read), only their
+inputs, model and time.
+
+**Run Langfuse on your laptop.** It runs in Docker, here through
+[Colima](https://github.com/abiosoft/colima), a free, open-source way to run Docker on a Mac:
+
+```bash
+brew install colima docker docker-compose
+colima start --cpu 4 --memory 4      # a small Linux VM that runs the containers
+make langfuse-up                     # first start downloads ~5.5 GB, then takes ~1 min
+```
+
+Open http://localhost:3000, sign up (the account lives only on your laptop), create a project,
+and copy its keys into `.env`:
+
+```
+LANGFUSE_PUBLIC_KEY=pk-lf-...
+LANGFUSE_SECRET_KEY=sk-lf-...
+LANGFUSE_HOST=http://localhost:3000
+```
+
+Restart `make api` / `make ui`, ask a question, and it appears under **Tracing** in Langfuse.
+`make langfuse-down` stops it; traces are kept for next time. `colima stop` frees the memory.
+
+[`langfuse/docker-compose.yml`](langfuse/docker-compose.yml) is a trimmed copy of Langfuse's
+official file. Langfuse is six containers (web, worker, Postgres, ClickHouse for the traces,
+Redis as a queue, MinIO for files). Only port 3000 is opened, and only to this laptop, so its
+Postgres doesn't clash with the app's. The passwords in it are local-only defaults; change them
+before running it anywhere else.
+
+---
+
 ## Project layout
 
 ```
 bns_rag/
   config.py            settings (models, database, thresholds)
   nvidia.py            embeddings, reranking and chat calls, with retries
+  tracing.py           optional Langfuse tracing (off unless keys are set)
   db.py                database connection
   ingest/              loading: extract -> split -> mapping -> chunk -> load
   search/retrieve.py   shortcuts, meaning + keyword search, merge, rerank
@@ -238,6 +295,7 @@ data/raw/              official PDFs (never edited)
 data/reference/        old -> new section mapping (hand-made, auto-checked)
 sql/schema.sql         the database table and indexes
 eval/                  golden set, evaluation script, baseline for the CI gate
+langfuse/              Docker Compose file to run Langfuse (tracing) locally
 .github/workflows/     CI: tests on every change, plus the evaluation gate
 tests/                 unit tests (no API key needed)
 ```
@@ -257,7 +315,6 @@ tests/                 unit tests (no API key needed)
 
 - **Data platform:** Airflow to schedule loading, MinIO for raw/clean/final storage, data
   checks as pipeline steps, lineage tracking.
-- **Tracing** with Langfuse: see each question's retrieved sections, prompt, timing and cost.
 - **True BM25 keyword search** (ParadeDB `pg_search`) to make hybrid search pay off even without the reranker.
 - **Answer quality scoring** with RAGAS (faithfulness, relevance).
 - **The BNSS schedules** (which offences are bailable and cognizable) are tables. They are not
