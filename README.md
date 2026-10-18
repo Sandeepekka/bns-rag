@@ -161,6 +161,7 @@ called through NVIDIA's free API.
 | Tests and style | pytest, ruff | |
 | CI | GitHub Actions | Runs tests and the evaluation gate on every change |
 | Tracing | Langfuse (self-hosted, Docker via Colima) | Open source; shows each step of each question. Optional |
+| Pipeline | Apache Airflow 3.2 | The standard open-source scheduler; runs loading as checked steps. Optional |
 
 ---
 
@@ -278,6 +279,54 @@ before running it anywhere else.
 
 ---
 
+## Running loading as a pipeline (Airflow)
+
+`make ingest` and `make load` are fine by hand. A real data team runs loading as a
+**pipeline**: separate steps in a fixed order, each retried if it fails, with a history of every
+run and a page to watch it on. [Apache Airflow](https://airflow.apache.org) is the most common
+open-source tool for this. The pipeline is [`dags/bns_ingest.py`](dags/bns_ingest.py) (Airflow
+calls a pipeline a *DAG*):
+
+```
+ingest  ->  check  ->  load
+```
+
+| Step | What it does |
+|---|---|
+| **ingest** | PDFs → sections → chunks, written to a *staging* folder (`data/processed/staging/`) |
+| **check** | Data checks on the staging files: every section present exactly once (358 / 531 / 170), no empty text, every section has chunks, no duplicate chunks. Only if all pass are the files moved to `data/processed/`. If any fail, the run stops and nothing reaches the database |
+| **load** | Embeds new or changed chunks and saves them to Postgres. Retried twice, because the free API is sometimes busy |
+
+Checking the data in a staging area and only then moving it into place is called
+**write-audit-publish**: a bad PDF parse can never reach the database, even by accident.
+
+Each step calls the same functions as `make ingest` / `make load`
+([`run.py`](bns_rag/ingest/run.py) is split into `build`, `check` and `write` for this), so both
+ways keep working and give the same result. Re-runs are cheap: unchanged chunks are skipped, so a
+run with no changes makes no API calls (about 20 seconds in total).
+
+**Why Airflow has its own Python environment.** Airflow pins hundreds of packages to exact
+tested versions, and some clash with the app's (for example, Airflow 3.2 is tested with
+`openai` 2, the app uses `openai` 3). Forcing them into one environment would mean downgrading
+the app. So Airflow lives in `.airflow/venv`, installed with Airflow's official list of tested
+versions, and each step runs in the project's own `.venv` (`@task.external_python`). This is how
+teams usually keep the scheduler and the code it runs apart.
+
+```bash
+make airflow-setup   # once: installs Airflow 3.2 into .airflow/venv (~200 MB)
+make airflow-test    # run the pipeline once in the terminal, no website needed
+make airflow         # website at http://localhost:8080
+```
+
+`make airflow` prints the `admin` password in the terminal (it is also saved in
+`.airflow/simple_auth_manager_passwords.json.generated`). Open **Dags → bns_ingest**, click
+**Trigger**, and watch the three steps turn green. The pipeline has no timetable, because the
+laws change rarely; it is started by hand. Each step's log shows one red
+`No module named 'pendulum'` line: Airflow checks whether the project's Python has its date
+library, and carries on without it. It is harmless.
+
+---
+
 ## Project layout
 
 ```
@@ -296,6 +345,7 @@ data/reference/        old -> new section mapping (hand-made, auto-checked)
 sql/schema.sql         the database table and indexes
 eval/                  golden set, evaluation script, baseline for the CI gate
 langfuse/              Docker Compose file to run Langfuse (tracing) locally
+dags/bns_ingest.py     Airflow pipeline: ingest -> check -> load
 .github/workflows/     CI: tests on every change, plus the evaluation gate
 tests/                 unit tests (no API key needed)
 ```
@@ -313,8 +363,8 @@ tests/                 unit tests (no API key needed)
 
 ## Next steps
 
-- **Data platform:** Airflow to schedule loading, MinIO for raw/clean/final storage, data
-  checks as pipeline steps, lineage tracking.
+- **Data platform:** MinIO for raw/clean/final storage, and lineage tracking (which PDF
+  produced which chunk) on top of the Airflow pipeline.
 - **True BM25 keyword search** (ParadeDB `pg_search`) to make hybrid search pay off even without the reranker.
 - **Answer quality scoring** with RAGAS (faithfulness, relevance).
 - **The BNSS schedules** (which offences are bailable and cognizable) are tables. They are not

@@ -6,6 +6,7 @@ from bns_rag.config import LAWS, RAW_DIR
 from bns_rag.ingest.chunk import MAX_WORDS, make_chunks
 from bns_rag.ingest.extract import extract_blocks
 from bns_rag.ingest.mapping import attach_old_sections, load_mapping
+from bns_rag.ingest.run import check
 from bns_rag.ingest.split import split_sections, validate
 
 
@@ -49,3 +50,16 @@ def test_chunks_carry_their_section_header(sections):
     for c in make_chunks(sections):
         assert c["search_text"].startswith(f"{c['law']} Section {c['section']} - ")
         assert len(c["content"].split()) <= MAX_WORDS + 150  # one long paragraph may overflow
+
+
+def test_pipeline_checks_pass_on_real_data(sections):
+    errors, _ = check(sections, make_chunks(sections))
+    assert errors == []
+
+
+def test_pipeline_checks_catch_bad_data(sections):
+    chunks = make_chunks(sections)
+    errors, _ = check(sections[1:], chunks[1:])  # BNS 1 went missing
+    assert any("expected 358" in e for e in errors)
+    errors, _ = check(sections, chunks + chunks[:1])  # a chunk loaded twice
+    assert any("share the same" in e for e in errors)
