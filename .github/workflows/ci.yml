@@ -1,0 +1,81 @@
+# Runs on every push and pull request to main.
+#   tests:     style check + unit tests (no API key, no database)
+#   eval-gate: loads the laws into a fresh Postgres, runs the evaluation, and fails if
+#              search quality drops below eval/baseline.json. Needs the NVIDIA_API_KEY
+#              repository secret; without it the job is skipped, not failed.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked
+      - name: Style check
+        run: uv run ruff check .
+      - name: Unit tests
+        run: uv run pytest -q
+
+  # Secrets cannot be read in a job's `if:`, so this tiny job checks for the key first.
+  # (Pull requests from forks never get secrets, so they skip the gate too.)
+  check-key:
+    runs-on: ubuntu-latest
+    outputs:
+      has_key: ${{ steps.check.outputs.has_key }}
+    steps:
+      - id: check
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+        run: |
+          if [ -n "$NVIDIA_API_KEY" ]; then echo "has_key=true" >> "$GITHUB_OUTPUT"
+          else echo "has_key=false" >> "$GITHUB_OUTPUT"
+               echo "::notice::NVIDIA_API_KEY secret not set: skipping the evaluation gate"
+          fi
+
+  eval-gate:
+    needs: [tests, check-key]
+    if: needs.check-key.outputs.has_key == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: bns_rag
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/bns_rag
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked
+      - name: PDFs -> checked sections -> chunks
+        run: uv run python -m bns_rag.ingest.run
+      - name: Embed and load into Postgres
+        run: uv run python -m bns_rag.ingest.load
+      - name: Evaluate and compare with the baseline
+        run: uv run python -m eval.run_eval --gate
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-results
+          path: eval/results/latest.json
+          if-no-files-found: ignore

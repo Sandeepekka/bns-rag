@@ -1,0 +1,4 @@
+{
+  "mode": "hybrid+rerank",
+  "min_hit_rate@5": 1.0
+}

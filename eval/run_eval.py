@@ -2,6 +2,7 @@
 
     python -m eval.run_eval            # search quality only (fast)
     python -m eval.run_eval --answers  # also generate full answers and check them
+    python -m eval.run_eval --gate     # fail (exit 1) if quality is below eval/baseline.json
 
 Search quality is measured three ways, to show what each part adds:
   vector         search by meaning only
@@ -97,9 +98,25 @@ def evaluate_answers(golden: list[dict]) -> dict:
     return stats
 
 
+def check_baseline(table: dict) -> bool:
+    """The CI gate: is search quality at least as good as the saved baseline?
+
+    To raise the bar after an improvement, edit eval/baseline.json in the same commit.
+    """
+    baseline = json.loads((HERE / "baseline.json").read_text())
+    mode, minimum = baseline["mode"], baseline["min_hit_rate@5"]
+    got = table[mode]["hit_rate@5"]
+    ok = got >= minimum
+    print(f"\nGate: {mode} hit rate@5 = {got:.1%}, baseline {minimum:.1%} -> "
+          f"{'PASS' if ok else 'FAIL'}")
+    return ok
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--answers", action="store_true", help="also check full answers")
+    parser.add_argument("--gate", action="store_true",
+                        help="exit with an error if search quality is below eval/baseline.json")
     args = parser.parse_args()
 
     golden = load_golden()
@@ -131,6 +148,8 @@ def main() -> int:
     out.mkdir(exist_ok=True)
     (out / "latest.json").write_text(json.dumps(report, indent=2))
     print(f"\nSaved eval/results/latest.json ({time.time() - started:.0f}s)")
+    if args.gate and not check_baseline(table):
+        return 1
     return 0
 
 

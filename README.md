@@ -187,6 +187,7 @@ Other commands:
 make api          # API at http://localhost:8030 (try /docs)
 make eval         # search quality on the golden set (~1 min)
 make eval-answers # also generate and check every answer (~5 min)
+make eval-gate    # evaluation that fails if quality drops below eval/baseline.json
 make test         # unit tests
 ```
 
@@ -196,6 +197,28 @@ API example:
 curl -s -X POST localhost:8030/ask -H 'Content-Type: application/json' \
   -d '{"question": "What replaced IPC 302?"}'
 ```
+
+---
+
+## Automatic checks on every change (CI)
+
+GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every push and
+pull request to `main`:
+
+1. **Tests:** installs the packages with `uv`, checks code style with `ruff`, and runs the unit
+   tests. No API key or database needed.
+2. **Evaluation gate:** starts a fresh Postgres with pgvector, loads the three laws from the PDFs
+   (`ingest` then `load`), and runs the evaluation. If the hit rate@5 of hybrid + reranker drops
+   below the number in [`eval/baseline.json`](eval/baseline.json) (today: 100%), the job fails.
+   So a change that quietly makes search worse cannot be merged unnoticed.
+
+The gate calls NVIDIA's API, so it needs your key as a repository secret. To add it:
+GitHub → the repo → **Settings → Secrets and variables → Actions → New repository secret**,
+name `NVIDIA_API_KEY`, paste the key. Without the secret (or on pull requests from forks, which
+never get secrets) the gate is **skipped**, not failed, and tests still run.
+
+Run the same gate locally with `make eval-gate`. If a change makes search better, raise the
+number in `eval/baseline.json` in the same commit, so the new level is protected from then on.
 
 ---
 
@@ -214,7 +237,8 @@ app/streamlit_app.py   demo page
 data/raw/              official PDFs (never edited)
 data/reference/        old -> new section mapping (hand-made, auto-checked)
 sql/schema.sql         the database table and indexes
-eval/                  golden set and evaluation script
+eval/                  golden set, evaluation script, baseline for the CI gate
+.github/workflows/     CI: tests on every change, plus the evaluation gate
 tests/                 unit tests (no API key needed)
 ```
 
@@ -236,7 +260,6 @@ tests/                 unit tests (no API key needed)
 - **Tracing** with Langfuse: see each question's retrieved sections, prompt, timing and cost.
 - **True BM25 keyword search** (ParadeDB `pg_search`) to make hybrid search pay off even without the reranker.
 - **Answer quality scoring** with RAGAS (faithfulness, relevance).
-- **CI** that runs the evaluation and blocks changes that lower search quality.
 - **The BNSS schedules** (which offences are bailable and cognizable) are tables. They are not
   loaded yet.
 - Hindi questions, and more of the old→new mapping table.

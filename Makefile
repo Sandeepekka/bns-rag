@@ -23,6 +23,9 @@ eval:            ## measure search quality on the golden set
 eval-answers:    ## also generate and check full answers
 	$(PY) -m eval.run_eval --answers
 
+eval-gate:       ## evaluation that fails if quality drops below eval/baseline.json (as in CI)
+	$(PY) -m eval.run_eval --gate
+
 api:             ## start the API on http://localhost:8030 (docs at /docs)
 	.venv/bin/uvicorn bns_rag.api:app --port 8030 --reload
 
@@ -35,4 +38,4 @@ test:            ## run unit tests
 lint:            ## check code style
 	.venv/bin/ruff check .
 
-.PHONY: help setup ingest load eval eval-answers api ui test lint
+.PHONY: help setup ingest load eval eval-answers eval-gate api ui test lint
