@@ -56,5 +56,5 @@ CANDIDATES = 20  # how many results each search (meaning / keyword) returns
 TOP_K = 5  # how many sections we finally give the LLM
 # If the reranker's best score is below this, we say "not found" instead of answering.
 # Tuned on the evaluation set (eval/run_eval.py prints the best value).
-# On our golden set, real questions scored -4.0 or higher and out-of-scope ones -6.2 or lower.
+# On our golden set, real questions scored about -4.0 or higher (lowest -4.02) and out-of-scope ones -6.25 or lower.
 REFUSE_BELOW = float(os.getenv("REFUSE_BELOW", "-5.0"))

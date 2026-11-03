@@ -124,8 +124,9 @@ flowchart LR
 
 1. **Shortcuts** ([`retrieve.py`](bns_rag/search/retrieve.py)). "BNS 103", "section 173 of
    BNSS" or "IPC 302" are looked up directly.
-2. **Search by meaning.** "Someone grabbed my phone" and "Snatching" share no words, but their
-   vectors are close, so they match.
+2. **Search by meaning.** "How long can police keep me *locked up*…?" finds BNSS 58, which says
+   "not to be *detained*". The key words differ, but the meanings are close: meaning search ranked it
+   1st, while keyword search didn't find it at all.
 3. **Search by keywords.** Good for exact legal terms like "culpable homicide".
 4. **Merge** with *Reciprocal Rank Fusion*: each result scores `1 / (60 + its position)` in
    each list, and the scores are added. A section near the top of both lists wins. It uses
@@ -134,7 +135,7 @@ flowchart LR
    the match. The best 5 sections are kept.
 6. **Refuse when unsure.** If even the best score is low (below −5.0), the laws probably don't
    cover the question, and the app says so without calling the LLM. On the test set, real
-   questions scored −4.0 or higher and off-topic ones −6.2 or lower, so −5.0 sits in the middle.
+   questions scored about −4.0 or higher (lowest −4.02) and off-topic ones −6.25 or lower, so −5.0 sits in the middle.
 7. **Answer** ([`generate.py`](bns_rag/answer/generate.py)). The LLM is told to use only the
    given sections, cite each statement like `[BNS 103]`, and reply `NOT_FOUND` if they don't
    answer the question.
